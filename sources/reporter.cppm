@@ -2,59 +2,113 @@ module;
 
 #include <chrono>
 #include <cstdio>
-#include <print>
+#include <string>
 #include <string_view>
-#include <unistd.h>
 
 export module weqeqq.test:reporter;
 
+import weqeqq.terminal;
 import :result;
 
 namespace weqeqq::test {
 namespace {
 
-bool UseColor() {
-  static const bool tty = ::isatty(STDOUT_FILENO) != 0;
-  return tty;
+namespace term = weqeqq::terminal;
+
+term::Console& Out() {
+  static term::Console console;
+  return console;
 }
 
-std::string_view Green() { return UseColor() ? "\x1b[32m" : ""; }
-std::string_view Red() { return UseColor() ? "\x1b[31m" : ""; }
-std::string_view Bold() { return UseColor() ? "\x1b[1m" : ""; }
-std::string_view Reset() { return UseColor() ? "\x1b[0m" : ""; }
+term::Style StyleOf(std::string_view def) { return term::Style::Parse(def); }
 
+void PrintGlyphLine(std::string_view glyph, std::string_view glyph_style,
+                    std::string_view name, std::string_view name_style) {
+  term::Text line;
+  line.Append("  ");
+  line.Append(std::string(glyph), StyleOf(glyph_style));
+  line.Append(" ");
+  line.Append(std::string(name), StyleOf(name_style));
+  Out().Print(term::Renderable(line));
 }
+
+}  // namespace
 
 export void ReportSuiteStart(std::string_view suite_name) {
-  std::println("");
-  std::println(" {}{}{}", Bold(), suite_name, Reset());
+  term::Console& out = Out();
+  out.Print();
+
+  term::Text title;
+  title.Append(" " + std::string(suite_name) + " ", StyleOf("bold white"));
+
+  term::Rule rule(std::move(title), StyleOf("bright_black"),
+                  term::HAlign::kLeft);
+  out.Print(term::Renderable(rule));
 }
 
 export void ReportTestResult(const TestResult& result) {
+  term::Console& out = Out();
+
   if (result.Passed()) {
-    std::println("   {}✓{} {}", Green(), Reset(), result.name);
+    PrintGlyphLine("✓", "bold green", result.name, "default");
     return;
   }
 
-  std::println("   {}✗{} {}", Red(), Reset(), result.name);
+  PrintGlyphLine("✗", "bold red", result.name, "bold red");
+
+  term::Text body;
+  bool first = true;
   for (const Failure& failure : result.failures) {
-    std::println("      {}:{}", failure.location.file_name(),
-                 failure.location.line());
-    std::println("      {}", failure.message);
+    if (!first) {
+      body.Append("\n\n");
+    }
+    first = false;
+
+    std::string location = std::string(failure.location.file_name()) + ":" +
+                           std::to_string(failure.location.line());
+    body.Append(location, StyleOf("dim italic"));
+    body.Append("\n");
+    body.Append(failure.message, StyleOf("default"));
   }
   if (result.aborted) {
-    std::println("      (test aborted by a failed Require)");
+    if (!first) {
+      body.Append("\n\n");
+    }
+    body.Append("aborted by a failed Require", StyleOf("yellow"));
   }
+
+  term::Panel panel(term::Renderable(body), term::kRounded);
+  panel.WithBorderStyle(StyleOf("red"));
+  panel.expand = false;
+
+  term::Padding indented(term::Renderable(panel), 0, 0, 0, 4, {}, false);
+  out.Print(term::Renderable(indented));
 }
 
-export void ReportSummary(int passed, int failed, std::chrono::nanoseconds total) {
+export void ReportSummary(int passed, int failed,
+                          std::chrono::nanoseconds total) {
+  term::Console& out = Out();
   const double milliseconds =
       std::chrono::duration<double, std::milli>(total).count();
-  const std::string_view color = failed == 0 ? Green() : Red();
-  std::println("");
-  std::println("{}{}{} passed, {} failed, {} total ({:.2f} ms)", Bold(), color,
-               passed, failed, passed + failed, milliseconds);
-  std::print("{}", Reset());
+
+  term::Text line;
+  line.Append("  ");
+  line.Append("✓ ", StyleOf("bold green"));
+  line.Append(std::to_string(passed) + " passed", StyleOf("green"));
+  line.Append("   ");
+  line.Append("✗ ", failed == 0 ? StyleOf("dim") : StyleOf("bold red"));
+  line.Append(std::to_string(failed) + " failed",
+              failed == 0 ? StyleOf("dim") : StyleOf("red"));
+  line.Append("   •   ", StyleOf("bright_black"));
+  line.Append(std::to_string(passed + failed) + " total", StyleOf("default"));
+
+  char buffer[32];
+  std::snprintf(buffer, sizeof(buffer), "%.2f ms", milliseconds);
+  line.Append("   •   ", StyleOf("bright_black"));
+  line.Append(buffer, StyleOf("dim"));
+
+  out.Print();
+  out.Print(term::Renderable(line));
 }
 
-}
+}  // namespace weqeqq::test
