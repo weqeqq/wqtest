@@ -8,3 +8,4 @@ export import :assertion;
 export import :registry;
 export import :runner;
 export import :reporter;
+export import :cli;

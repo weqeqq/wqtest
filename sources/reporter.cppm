@@ -4,10 +4,12 @@ module;
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <vector>
 
 export module weqeqq.test:reporter;
 
 import weqeqq.terminal;
+import :registry;
 import :result;
 
 namespace weqeqq::test {
@@ -44,6 +46,15 @@ export void ReportSuiteStart(std::string_view suite_name) {
   term::Rule rule(std::move(title), StyleOf("bright_black"),
                   term::HAlign::kLeft);
   out.Print(term::Renderable(rule));
+}
+
+export void ReportListing(const std::vector<SuiteData>& suites) {
+  for (const SuiteData& suite : suites) {
+    ReportSuiteStart(suite.name);
+    for (const TestCase& test : suite.tests) {
+      PrintGlyphLine("•", "bright_black", test.name, "default");
+    }
+  }
 }
 
 export void ReportTestResult(const TestResult& result) {

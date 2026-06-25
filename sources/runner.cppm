@@ -13,16 +13,53 @@ import :result;
 
 namespace weqeqq::test {
 
-export int Run(int, char**) {
+export struct RunOptions {
+  std::string filter;      // empty = run everything
+  bool bail = false;       // stop after the first failing test
+  bool list_only = false;  // list suites/tests and exit without running
+};
+
+namespace {
+
+bool Matches(const RunOptions& options, const SuiteData& suite,
+             const TestCase& test) {
+  if (options.filter.empty()) {
+    return true;
+  }
+  return suite.name.find(options.filter) != std::string::npos ||
+         test.name.find(options.filter) != std::string::npos;
+}
+
+}  // namespace
+
+export int RunTests(const RunOptions& options) {
   using Clock = std::chrono::steady_clock;
+
+  if (options.list_only) {
+    ReportListing(Registry::Instance().Suites());
+    return 0;
+  }
 
   int passed = 0;
   int failed = 0;
+  bool stop = false;
   const auto run_start = Clock::now();
 
   for (const SuiteData& suite : Registry::Instance().Suites()) {
-    ReportSuiteStart(suite.name);
+    if (stop) {
+      break;
+    }
+    bool suite_started = false;
+
     for (const TestCase& test : suite.tests) {
+      if (!Matches(options, suite, test)) {
+        continue;
+      }
+      if (!suite_started) {
+        ReportSuiteStart(suite.name);
+        suite_started = true;
+      }
+
       TestResult result;
       result.name = test.name;
       CurrentSink() = &result;
@@ -57,6 +94,11 @@ export int Run(int, char**) {
         ++failed;
       }
       ReportTestResult(result);
+
+      if (!result.Passed() && options.bail) {
+        stop = true;
+        break;
+      }
     }
   }
 
