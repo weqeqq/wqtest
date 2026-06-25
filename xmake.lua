@@ -12,6 +12,7 @@ add_requires("weqeqq.terminal 0.2.3", "weqeqq.cli 0.1.0")
 target("weqeqq.test")
     set_kind("static")
     add_files("sources/*.cppm", { public = true })
+    add_files("sources/impl/*.cppm")
     add_packages("weqeqq.terminal", "weqeqq.cli")
 
 target("weqeqq.test.main")
